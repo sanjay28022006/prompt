@@ -9,6 +9,18 @@ Civic Tech / GovTech / Public Education
 ## Problem Statement Alignment
 VoteIQ addresses the need for clear, AI-powered civic education by guiding users through eligibility, registration, required documents, polling booth discovery, and reminders. The assistant state machine ensures context-aware, step-by-step decision support while keeping the experience frontend-only and accessible for public education use.
 
+Alignment checklist:
+- Eligibility guidance and validation
+- Registration steps and required documents
+- Polling booth discovery and directions
+- Election reminders via calendar links
+- Accessibility-first UI for public education
+
+User outcomes:
+- Understand eligibility and next steps in under 2 minutes
+- Locate a polling booth and open directions quickly
+- Set a reminder without creating an account
+
 ## Features
 - Three-panel desktop SPA: guide, assistant chat, and booth finder.
 - Mobile bottom navigation for switching between guide, chat, and booth panels.
@@ -53,6 +65,10 @@ This project demonstrates real Google API interaction and is designed for full G
 - State-machine flows are validated with session snapshot tests.
 - Component factory behavior is validated with simple DOM assertions.
 - URL formatting and display helpers have explicit unit checks.
+- Response builder utilities are validated with unit checks.
+- Booth data shape is validated with helper checks.
+- Unknown intents fall back to default suggestions.
+- Suggestion button creation is validated as a DOM unit test.
 
 ## ♿ Accessibility
 - ARIA roles, `aria-live` regions, and descriptive labels.
@@ -84,6 +100,10 @@ This project demonstrates real Google API interaction and is designed for full G
 - Clear inline documentation supports maintainability.
 - View rendering uses small, focused factory helpers for clarity.
 - Display labels and formatting rules are centralized in helpers.
+- Response construction uses a shared builder for consistency.
+- Prompt suggestion lists are centralized to reduce duplication.
+- Eligibility outcome handling uses a dedicated helper to avoid repetition.
+- Data validation helpers keep UI rendering predictable.
 
 ## System Architecture
 ```text

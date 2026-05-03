@@ -250,6 +250,44 @@ const openExternal = (url) => {
 };
 
 /**
+ * Builds a standard assistant response payload.
+ * @param {string} message - Assistant message.
+ * @param {{label:string,prompt:string}[]} suggestions - Suggestion list.
+ * @returns {{message:string,suggestions:{label:string,prompt:string}[]}} Response payload.
+ */
+const buildResponse = (message, suggestions) => ({ message, suggestions });
+
+/**
+ * Builds standard age prompt suggestions.
+ * @returns {{label:string,prompt:string}[]} Suggestion list.
+ */
+const buildAgeSuggestions = () => [
+  { label: "I am 18", prompt: "I am 18" },
+  { label: "I am 17", prompt: "I am 17" }
+];
+
+/**
+ * Builds standard citizenship prompt suggestions.
+ * @returns {{label:string,prompt:string}[]} Suggestion list.
+ */
+const buildCitizenshipSuggestions = () => [
+  { label: "Yes, citizen", prompt: "Yes, I am a citizen" },
+  { label: "No, not citizen", prompt: "No, I am not a citizen" }
+];
+
+/**
+ * Checks that booth data is shaped correctly.
+ * @param {{id:number,name:string,address:string,distance:string,hours:string}} booth - Booth data.
+ * @returns {boolean} True when booth data is valid.
+ */
+const validateBooth = (booth) =>
+  typeof booth?.id === "number" &&
+  typeof booth?.name === "string" &&
+  typeof booth?.address === "string" &&
+  typeof booth?.distance === "string" &&
+  typeof booth?.hours === "string";
+
+/**
  * Determines if a key event should activate a control.
  * @param {KeyboardEvent} event - Keyboard event.
  * @returns {boolean} True when the key activates a control.
@@ -271,6 +309,21 @@ const createElement = (tagName, className = "", text = "") => {
   if (className) element.className = className;
   if (text) element.textContent = text;
   return element;
+};
+
+/**
+ * Creates a labeled suggestion button.
+ * @param {{label:string,prompt:string}} suggestion - Suggestion data.
+ * @returns {HTMLButtonElement} Suggestion button.
+ */
+const createSuggestionButton = (suggestion) => {
+  const button = createElement("button", "suggestion-chip", suggestion.label);
+  button.type = "button";
+  button.dataset.prompt = suggestion.prompt;
+  button.setAttribute("aria-label", `Ask VoteIQ: ${suggestion.prompt}`);
+  button.addEventListener("click", handleSuggestionClick);
+  attachButtonFeedback(button);
+  return button;
 };
 
 /**
@@ -766,13 +819,7 @@ const setSuggestions = (suggestions) => {
   elements.suggestionChips.replaceChildren();
   const fragment = document.createDocumentFragment();
   suggestions.forEach((suggestion) => {
-    const button = createElement("button", "suggestion-chip", suggestion.label);
-    button.type = "button";
-    button.dataset.prompt = suggestion.prompt;
-    button.setAttribute("aria-label", `Ask VoteIQ: ${suggestion.prompt}`);
-    button.addEventListener("click", handleSuggestionClick);
-    attachButtonFeedback(button);
-    fragment.append(button);
+    fragment.append(createSuggestionButton(suggestion));
   });
 
   elements.suggestionChips.append(fragment);
@@ -811,25 +858,13 @@ const evaluateEligibilityFromContext = () => {
   if (!validateAge(sessionContext.age)) {
     sessionContext.state = STATES.ASK_AGE;
     sessionContext.askedAge = true;
-    return {
-      message: "I can check that. What is your age?",
-      suggestions: [
-        { label: "I am 18", prompt: "I am 18" },
-        { label: "I am 17", prompt: "I am 17" }
-      ]
-    };
+    return buildResponse("I can check that. What is your age?", buildAgeSuggestions());
   }
 
   if (typeof sessionContext.isCitizen !== "boolean") {
     sessionContext.state = STATES.ASK_CITIZENSHIP;
     sessionContext.askedCitizen = true;
-    return {
-      message: "Thanks. Are you a citizen for the election jurisdiction where you plan to vote?",
-      suggestions: [
-        { label: "Yes, citizen", prompt: "Yes, I am a citizen" },
-        { label: "No, not citizen", prompt: "No, I am not a citizen" }
-      ]
-    };
+    return buildResponse("Thanks. Are you a citizen for the election jurisdiction where you plan to vote?", buildCitizenshipSuggestions());
   }
 
   const outcome = checkEligibility(sessionContext.age, sessionContext.isCitizen);
@@ -837,23 +872,23 @@ const evaluateEligibilityFromContext = () => {
   sessionContext.state = STATES.POST_ELIGIBLE;
 
   if (outcome === "ELIGIBLE") {
-    return {
-      message: "Based on the details you shared, you appear eligible to vote. The next step is registration or confirming your existing voter record before the local deadline.",
-      suggestions: ELIGIBILITY_SUGGESTIONS
-    };
+    return buildResponse(
+      "Based on the details you shared, you appear eligible to vote. The next step is registration or confirming your existing voter record before the local deadline.",
+      ELIGIBILITY_SUGGESTIONS
+    );
   }
 
   if (outcome === "NOT_ELIGIBLE_AGE") {
-    return {
-      message: "Based on the age you shared, you are not eligible yet because voting eligibility starts at 18. You can still learn the process and prepare for future registration.",
-      suggestions: ELIGIBILITY_SUGGESTIONS
-    };
+    return buildResponse(
+      "Based on the age you shared, you are not eligible yet because voting eligibility starts at 18. You can still learn the process and prepare for future registration.",
+      ELIGIBILITY_SUGGESTIONS
+    );
   }
 
-  return {
-    message: "Based on the citizenship answer you shared, you may not be eligible for this election. Citizenship rules vary by jurisdiction, so confirm with the official election office before taking action.",
-    suggestions: ELIGIBILITY_SUGGESTIONS
-  };
+  return buildResponse(
+    "Based on the citizenship answer you shared, you may not be eligible for this election. Citizenship rules vary by jurisdiction, so confirm with the official election office before taking action.",
+    ELIGIBILITY_SUGGESTIONS
+  );
 };
 
 /**
@@ -862,22 +897,21 @@ const evaluateEligibilityFromContext = () => {
  */
 const respondToHowToVote = () => {
   sessionContext.state = STATES.POST_ELIGIBLE;
-  return {
-    message:
-      "Here is the standard voting process:\n1. Register or confirm your voter record.\n2. Verify accepted ID and address requirements.\n3. Find your assigned polling booth or voting center.\n4. Cast your ballot using the official instructions.\n5. Confirm submission or keep any ballot tracking reference.",
-    suggestions: REGISTRATION_SUGGESTIONS
-  };
+  return buildResponse(
+    "Here is the standard voting process:\n1. Register or confirm your voter record.\n2. Verify accepted ID and address requirements.\n3. Find your assigned polling booth or voting center.\n4. Cast your ballot using the official instructions.\n5. Confirm submission or keep any ballot tracking reference.",
+    REGISTRATION_SUGGESTIONS
+  );
 };
 
 /**
  * Responds to document and identification questions.
  * @returns {{message:string,suggestions:{label:string,prompt:string}[]}} Assistant response.
  */
-const respondToDocuments = () => ({
-  message:
+const respondToDocuments = () =>
+  buildResponse(
     "Common voting documents include a government photo ID where required, voter registration confirmation, proof of residence, a mail ballot envelope if applicable, and any accessibility or assistance authorization. Always verify the exact list with your official election office.",
-  suggestions: DEFAULT_SUGGESTIONS
-});
+    DEFAULT_SUGGESTIONS
+  );
 
 /**
  * Responds with booth finder context.
@@ -886,22 +920,21 @@ const respondToDocuments = () => ({
 const respondToBooths = () => {
   sessionContext.location = BOOTH_CONSTANTS.defaultLocation;
   sessionContext.state = STATES.POST_BOOTH;
-  return {
-    message:
-      "I found three sample voting centers in the booth panel: City Hall Voting Center, Riverside Community Center, and Northgate Public Library. Use Get Directions on a booth card to open Google Maps.",
-    suggestions: BOOTH_SUGGESTIONS
-  };
+  return buildResponse(
+    "I found three sample voting centers in the booth panel: City Hall Voting Center, Riverside Community Center, and Northgate Public Library. Use Get Directions on a booth card to open Google Maps.",
+    BOOTH_SUGGESTIONS
+  );
 };
 
 /**
  * Responds to calendar reminder requests.
  * @returns {{message:string,suggestions:{label:string,prompt:string}[]}} Assistant response.
  */
-const respondToCalendar = () => ({
-  message:
+const respondToCalendar = () =>
+  buildResponse(
     "Use the Add Reminder button in the booth panel to create an Election Day reminder. It opens a real Google Calendar template in a new tab without requiring an API key.",
-  suggestions: BOOTH_SUGGESTIONS
-});
+    BOOTH_SUGGESTIONS
+  );
 
 /**
  * Responds to frequently asked civic education questions.
@@ -911,44 +944,60 @@ const respondToCalendar = () => ({
 const respondToFAQ = (input) => {
   const text = String(input).toLowerCase();
   if (text.includes("provisional")) {
-    return {
-      message:
-        "A provisional ballot lets a voter cast a ballot when eligibility, registration status, ID, or polling place assignment needs additional review. Election officials count it if the voter is later verified.",
-      suggestions: DEFAULT_SUGGESTIONS
-    };
+    return buildResponse(
+      "A provisional ballot lets a voter cast a ballot when eligibility, registration status, ID, or polling place assignment needs additional review. Election officials count it if the voter is later verified.",
+      DEFAULT_SUGGESTIONS
+    );
   }
 
   if (text.includes("early")) {
-    return {
-      message:
-        "Early voting availability depends on your jurisdiction. Confirm dates, locations, and ID rules through the official election office before making plans.",
-      suggestions: REGISTRATION_SUGGESTIONS
-    };
+    return buildResponse(
+      "Early voting availability depends on your jurisdiction. Confirm dates, locations, and ID rules through the official election office before making plans.",
+      REGISTRATION_SUGGESTIONS
+    );
   }
 
-  return {
-    message:
-      "Election processes are managed by official election authorities. VoteIQ can explain the normal flow, help you prepare documents, and point you toward booth and reminder tools.",
-    suggestions: DEFAULT_SUGGESTIONS
-  };
+  return buildResponse(
+    "Election processes are managed by official election authorities. VoteIQ can explain the normal flow, help you prepare documents, and point you toward booth and reminder tools.",
+    DEFAULT_SUGGESTIONS
+  );
 };
 
 /**
  * Responds to greetings and broad help prompts.
  * @returns {{message:string,suggestions:{label:string,prompt:string}[]}} Assistant response.
  */
-const respondToGreeting = () => ({
-  message: "Hello. I can walk through eligibility, registration, required documents, polling booth lookup, and election reminders. What would you like to check first?",
-  suggestions: DEFAULT_SUGGESTIONS
-});
+const respondToGreeting = () =>
+  buildResponse(
+    "Hello. I can walk through eligibility, registration, required documents, polling booth lookup, and election reminders. What would you like to check first?",
+    DEFAULT_SUGGESTIONS
+  );
 
 /**
  * Responds when no intent was confidently matched.
  * @returns {{message:string,suggestions:{label:string,prompt:string}[]}} Assistant response.
  */
-const respondToUnknown = () => ({
-  message: "I did not catch the election task. Try asking about eligibility, how to register, documents to bring, polling booth location, or a calendar reminder.",
-  suggestions: DEFAULT_SUGGESTIONS
+const respondToUnknown = () =>
+  buildResponse(
+    "I did not catch the election task. Try asking about eligibility, how to register, documents to bring, polling booth location, or a calendar reminder.",
+    DEFAULT_SUGGESTIONS
+  );
+
+const INTENT_HANDLERS = Object.freeze({
+  ELIGIBILITY: (input) => {
+    const age = extractAge(input);
+    const citizenship = parseCitizenship(input);
+    if (age !== null) sessionContext.age = age;
+    if (citizenship !== null) sessionContext.isCitizen = citizenship;
+    sessionContext.state = STATES.EVALUATE;
+    return evaluateEligibilityFromContext();
+  },
+  HOW_TO_VOTE: () => respondToHowToVote(),
+  DOCUMENTS: () => respondToDocuments(),
+  POLLING_BOOTH: () => respondToBooths(),
+  CALENDAR: () => respondToCalendar(),
+  FAQ: (input) => respondToFAQ(input),
+  GREETING: () => respondToGreeting()
 });
 
 /**
@@ -961,37 +1010,19 @@ const getAssistantResponse = (input) => {
   if (sessionContext.state === STATES.ASK_AGE) {
     const age = extractAge(input);
     if (age === null) {
-      return {
-        message: "Please enter a valid age from 1 to 119 so I can complete the eligibility check.",
-        suggestions: [
-          { label: "I am 18", prompt: "I am 18" },
-          { label: "I am 17", prompt: "I am 17" }
-        ]
-      };
+      return buildResponse("Please enter a valid age from 1 to 119 so I can complete the eligibility check.", buildAgeSuggestions());
     }
 
     sessionContext.age = age;
     sessionContext.state = STATES.ASK_CITIZENSHIP;
     sessionContext.askedCitizen = true;
-    return {
-      message: "Thanks. Are you a citizen for the election jurisdiction where you plan to vote?",
-      suggestions: [
-        { label: "Yes, citizen", prompt: "Yes, I am a citizen" },
-        { label: "No, not citizen", prompt: "No, I am not a citizen" }
-      ]
-    };
+    return buildResponse("Thanks. Are you a citizen for the election jurisdiction where you plan to vote?", buildCitizenshipSuggestions());
   }
 
   if (sessionContext.state === STATES.ASK_CITIZENSHIP) {
     const parsed = parseCitizenship(input);
     if (parsed === null) {
-      return {
-        message: "Please answer yes or no on citizenship so I can evaluate eligibility.",
-        suggestions: [
-          { label: "Yes, citizen", prompt: "Yes, I am a citizen" },
-          { label: "No, not citizen", prompt: "No, I am not a citizen" }
-        ]
-      };
+      return buildResponse("Please answer yes or no on citizenship so I can evaluate eligibility.", buildCitizenshipSuggestions());
     }
 
     sessionContext.isCitizen = parsed;
@@ -1000,24 +1031,8 @@ const getAssistantResponse = (input) => {
   }
 
   const intent = detectIntent(input);
-
-  if (intent === "ELIGIBILITY") {
-    const age = extractAge(input);
-    const citizenship = parseCitizenship(input);
-    if (age !== null) sessionContext.age = age;
-    if (citizenship !== null) sessionContext.isCitizen = citizenship;
-    sessionContext.state = STATES.EVALUATE;
-    return evaluateEligibilityFromContext();
-  }
-
-  if (intent === "HOW_TO_VOTE") return respondToHowToVote();
-  if (intent === "DOCUMENTS") return respondToDocuments();
-  if (intent === "POLLING_BOOTH") return respondToBooths();
-  if (intent === "CALENDAR") return respondToCalendar();
-  if (intent === "FAQ") return respondToFAQ(input);
-  if (intent === "GREETING") return respondToGreeting();
-
-  return respondToUnknown();
+  const handler = INTENT_HANDLERS[intent];
+  return handler ? handler(input) : respondToUnknown();
 };
 
 /**
@@ -1092,6 +1107,21 @@ const setEligibilityBadge = (state, text) => {
 };
 
 /**
+ * Applies eligibility status side-effects.
+ * @param {"success"|"danger"} state - Visual state.
+ * @param {string} badgeText - Badge text.
+ * @param {string} message - Bot message.
+ * @param {boolean} eligible - Eligibility flag.
+ * @returns {void}
+ */
+const applyEligibilityOutcome = (state, badgeText, message, eligible) => {
+  setEligibilityBadge(state, badgeText);
+  addMessage(message, "bot");
+  animateEligibilityResult(elements.eligibilityResult, eligible);
+  setSuggestions(ELIGIBILITY_SUGGESTIONS);
+};
+
+/**
  * Builds a booth card element from booth data.
  * @param {{id:number,name:string,address:string,distance:string,hours:string}} booth - Booth data.
  * @returns {HTMLElement} Booth card element.
@@ -1138,18 +1168,27 @@ const handleEligibilityCheck = () => {
   sessionContext.state = STATES.POST_ELIGIBLE;
 
   if (eligible) {
-    setEligibilityBadge("success", "Eligible to vote");
-    addMessage("Eligibility check complete: based on the details entered, you appear eligible to vote. Registration is the next step.", "bot");
+    applyEligibilityOutcome(
+      "success",
+      "Eligible to vote",
+      "Eligibility check complete: based on the details entered, you appear eligible to vote. Registration is the next step.",
+      true
+    );
   } else if (outcome === "NOT_ELIGIBLE_AGE") {
-    setEligibilityBadge("danger", "Not eligible yet: age");
-    addMessage("Eligibility check complete: the age entered is below the standard voting age of 18.", "bot");
+    applyEligibilityOutcome(
+      "danger",
+      "Not eligible yet: age",
+      "Eligibility check complete: the age entered is below the standard voting age of 18.",
+      false
+    );
   } else {
-    setEligibilityBadge("danger", "Confirm citizenship status");
-    addMessage("Eligibility check complete: citizenship may be required for this election. Confirm rules with the official election office.", "bot");
+    applyEligibilityOutcome(
+      "danger",
+      "Confirm citizenship status",
+      "Eligibility check complete: citizenship may be required for this election. Confirm rules with the official election office.",
+      false
+    );
   }
-
-  animateEligibilityResult(elements.eligibilityResult, eligible);
-  setSuggestions(ELIGIBILITY_SUGGESTIONS);
 };
 
 /**
@@ -1434,6 +1473,26 @@ const runTestCases = () => [
   ),
   createTestResult("formatBoothHours formats label", formatBoothHours(MOCK_BOOTHS[0]).startsWith("Hours:"), true),
   createTestResult(
+    "buildResponse returns message",
+    buildResponse("hello", DEFAULT_SUGGESTIONS).message === "hello",
+    true
+  ),
+  createTestResult(
+    "buildResponse returns suggestions",
+    Array.isArray(buildResponse("hello", DEFAULT_SUGGESTIONS).suggestions),
+    true
+  ),
+  createTestResult(
+    "createSuggestionButton returns button",
+    createSuggestionButton(DEFAULT_SUGGESTIONS[0]) instanceof HTMLButtonElement,
+    true
+  ),
+  createTestResult(
+    "validateBooth accepts sample booth",
+    validateBooth(MOCK_BOOTHS[0]),
+    true
+  ),
+  createTestResult(
     "resetSessionContext returns to IDLE",
     withSessionSnapshot(() => {
       sessionContext.state = STATES.POST_BOOTH;
@@ -1471,6 +1530,11 @@ const runTestCases = () => [
       sessionContext.state = STATES.ASK_CITIZENSHIP;
       return getAssistantResponse("yes").message.includes("eligible");
     }),
+    true
+  ),
+  createTestResult(
+    "State machine handles unknown intent",
+    withSessionSnapshot(() => getAssistantResponse("banana").suggestions === DEFAULT_SUGGESTIONS),
     true
   ),
   createTestResult(
